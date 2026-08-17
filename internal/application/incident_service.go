@@ -66,6 +66,9 @@ func (s *IncidentService) Create(ctx context.Context, in CreateIncidentInput, ac
 	if err != nil {
 		return nil, err
 	}
+	if err := inc.ValidateInitialIsolation(); err != nil {
+		return nil, err
+	}
 
 	// Attach photos in memory (paths are produced by the upload endpoint).
 	for i, p := range in.PhotoPaths {
@@ -95,7 +98,6 @@ func (s *IncidentService) Create(ctx context.Context, in CreateIncidentInput, ac
 		if err := s.deps.Equipment.Update(ctx, eq); err != nil {
 			return nil, err
 		}
-		inc.IsolatedAt = s.deps.Clock.Now()
 		// Open a suspension period.
 		sp, _ := domain.NewSuspensionPeriod(eq.ID, inc.ID, inc.IsolatedAt)
 		if sp != nil {

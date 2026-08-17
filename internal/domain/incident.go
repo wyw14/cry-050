@@ -87,9 +87,9 @@ func NewIncident(equipmentID, kitchenID ID, reporter Actor, category IncidentCat
 	if occurredAt.After(now.Add(5 * time.Minute)) {
 		return nil, ErrInvalidArgument
 	}
-	status := IncidentStatusPending
-	if category.IsHighRisk() {
-		status = IncidentStatusIsolated
+	initial := initialIncidentState(category, now)
+	if err := initial.Validate(category); err != nil {
+		return nil, err
 	}
 	return &Incident{
 		ID:             NewID(),
@@ -99,7 +99,7 @@ func NewIncident(equipmentID, kitchenID ID, reporter Actor, category IncidentCat
 		ReporterName:   reporter.Name,
 		Category:       category,
 		RiskLevel:      risk,
-		Status:         status,
+		Status:         initial.Status,
 		Title:          title,
 		Description:    description,
 		OccurredAt:     occurredAt,
@@ -108,7 +108,70 @@ func NewIncident(equipmentID, kitchenID ID, reporter Actor, category IncidentCat
 		CreatedAt:      now,
 		UpdatedAt:      now,
 		Version:        1,
+		IsolatedAt:     initial.IsolatedAt,
 	}, nil
+}
+
+type InitialIncidentState struct {
+	Status     IncidentStatus
+	IsolatedAt time.Time
+	NeedsAudit bool
+}
+
+func initialIncidentState(category IncidentCategory, now time.Time) InitialIncidentState {
+	state := InitialIncidentState{Status: IncidentStatusPending}
+	if category.IsHighRisk() {
+		state.Status = IncidentStatusIsolated
+		state.IsolatedAt = now
+		state.NeedsAudit = true
+	}
+	return state
+}
+
+func (s InitialIncidentState) IsImmediatelyUnavailable() bool {
+	return s.Status == IncidentStatusIsolated || s.Status == IncidentStatusRepairing
+}
+
+func (s InitialIncidentState) RequiresIsolationAudit() bool {
+	return s.NeedsAudit && !s.IsolatedAt.IsZero()
+}
+
+func (s InitialIncidentState) Validate(category IncidentCategory) error {
+	if !s.Status.Valid() {
+		return ErrInvalidArgument
+	}
+	if category.IsHighRisk() {
+		if s.Status != IncidentStatusIsolated || s.IsolatedAt.IsZero() {
+			return ErrInvariantViolated
+		}
+		if !s.NeedsAudit {
+			return ErrInvariantViolated
+		}
+		return nil
+	}
+	if s.Status != IncidentStatusPending || !s.IsolatedAt.IsZero() {
+		return ErrInvariantViolated
+	}
+	return nil
+}
+
+func (s InitialIncidentState) IsolationAge(now time.Time) time.Duration {
+	if s.IsolatedAt.IsZero() || now.Before(s.IsolatedAt) {
+		return 0
+	}
+	return now.Sub(s.IsolatedAt)
+}
+
+func (i *Incident) ValidateInitialIsolation() error {
+	if i == nil {
+		return ErrInvalidArgument
+	}
+	state := InitialIncidentState{
+		Status:     i.Status,
+		IsolatedAt: i.IsolatedAt,
+		NeedsAudit: i.Category.IsHighRisk(),
+	}
+	return state.Validate(i.Category)
 }
 
 // Confirm transitions a pending incident to isolated. Only allowed if not high-risk
