@@ -242,13 +242,11 @@ func (s *IncidentService) Recover(ctx context.Context, id domain.ID, actor domai
 	}
 	hasEvidence := false
 	if inc.Category.IsHighRisk() {
-		ev, err := s.deps.Recovery.ListEvidenceByIncident(ctx, inc.ID)
+		evidence, err := s.deps.Recovery.ListEvidenceByIncident(ctx, inc.ID)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return nil, err
 		}
-		if len(ev) > 0 {
-			hasEvidence = true
-		}
+		hasEvidence = hasUsableRecoveryEvidence(evidence)
 	}
 	if err := inc.Recover(actor, hasEvidence); err != nil {
 		return nil, err
@@ -291,6 +289,15 @@ func (s *IncidentService) Recover(ctx context.Context, id domain.ID, actor domai
 	audit(ctx, s.deps, actor, "recover", "incident", inc.ID, inc.KitchenID, "pending_reinspect", "recovered")
 	timeline(ctx, s.deps, inc.ID, "incident.recovered", actor.ID, actor.Name, "已确认安全，恢复使用")
 	return inc, nil
+}
+
+func hasUsableRecoveryEvidence(evidence []*domain.ReinspectionEvidence) bool {
+	for _, item := range evidence {
+		if item.IsUsableForRecovery() {
+			return true
+		}
+	}
+	return false
 }
 
 // Scrap transitions an incident to scrapped and the equipment to scrapped.

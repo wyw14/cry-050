@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -25,8 +26,8 @@ func NewReinspectionEvidence(incidentID, equipmentID ID, inspector Actor, notes,
 	if incidentID.IsZero() || equipmentID.IsZero() {
 		return nil, ErrInvalidArgument
 	}
-	if notes == "" && photoPath == "" {
-		return nil, ErrInvalidArgument
+	if err := validateEvidenceInput(incidentID, equipmentID, inspector, notes, photoPath); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	return &ReinspectionEvidence{
@@ -40,6 +41,70 @@ func NewReinspectionEvidence(incidentID, equipmentID ID, inspector Actor, notes,
 		Confirmed:     true,
 		CreatedAt:     now,
 	}, nil
+}
+
+func validateEvidenceInput(incidentID, equipmentID ID, inspector Actor, notes, photoPath string) error {
+	if incidentID.IsZero() || equipmentID.IsZero() {
+		return ErrInvalidArgument
+	}
+	if strings.TrimSpace(inspector.ID) == "" || strings.TrimSpace(inspector.Name) == "" {
+		return ErrPermissionDenied
+	}
+	if strings.TrimSpace(notes) == "" && strings.TrimSpace(photoPath) == "" {
+		return ErrInvalidArgument
+	}
+	if strings.ContainsAny(photoPath, `/\\`) && strings.Contains(photoPath, "..") {
+		return ErrInvalidArgument
+	}
+	if len(notes) > 4000 {
+		return ErrInvalidArgument
+	}
+	return nil
+}
+
+func (e *ReinspectionEvidence) HasProof() bool {
+	return e != nil && (strings.TrimSpace(e.Notes) != "" || strings.TrimSpace(e.PhotoPath) != "")
+}
+
+func (e *ReinspectionEvidence) InspectorIdentity() string {
+	if e == nil {
+		return ""
+	}
+	return strings.TrimSpace(e.InspectorID)
+}
+
+func (e *ReinspectionEvidence) IsUsableForRecovery() bool {
+	return EvaluateEvidence(e).Usable
+}
+
+type EvidenceDecision struct {
+	Usable       bool
+	Confirmed    bool
+	HasInspector bool
+	HasProof     bool
+	Reason       string
+}
+
+func EvaluateEvidence(e *ReinspectionEvidence) EvidenceDecision {
+	decision := EvidenceDecision{}
+	if e == nil {
+		decision.Reason = "evidence is missing"
+		return decision
+	}
+	decision.Confirmed = e.Confirmed
+	decision.HasInspector = e.InspectorIdentity() != ""
+	decision.HasProof = e.HasProof()
+	switch {
+	case !decision.Confirmed:
+		decision.Reason = "evidence is not confirmed"
+	case !decision.HasInspector:
+		decision.Reason = "inspector identity is missing"
+	case !decision.HasProof:
+		decision.Reason = "inspection proof is missing"
+	default:
+		decision.Usable = true
+	}
+	return decision
 }
 
 // RecoveryNotification is the offline notification for when equipment returns
