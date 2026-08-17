@@ -1,0 +1,704 @@
+openapi: 3.0.3
+info:
+  title: 社区厨房设备安全维护平台 API
+  version: 1.0.0
+  description: |
+    社区厨房设备安全维护平台：
+    异常上报、隔离、维修、复检、恢复全流程。所有 API 统一前缀 /api/v1。
+    错误响应使用统一信封 `{error: {code, message, field_errors, request_id}}`。
+    列表接口支持 page/per_page/sort/`filter.<field>` 分页排序白名单筛选。
+  contact:
+    name: 社区厨房平台
+servers:
+  - url: /api/v1
+    description: 本地服务
+paths:
+  /healthz:
+    get:
+      summary: 存活检查
+      responses:
+        '200': {description: ok}
+  /readyz:
+    get:
+      summary: 就绪检查
+      responses:
+        '200': {description: ready}
+  /kitchens:
+    get:
+      summary: 厨房列表
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1}
+        - name: per_page
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200}
+        - name: sort
+          in: query
+          schema: {type: string, enum: [name, created_at]}
+        - name: filter.name
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListResponse'
+    post:
+      summary: 创建厨房
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KitchenCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Kitchen'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /kitchens/{id}:
+    get:
+      summary: 厨房详情
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Kitchen'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: 更新厨房
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KitchenCreate'
+      responses:
+        '200':
+          description: ok
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      summary: 删除厨房
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '204': {description: ok}
+  /equipment:
+    get:
+      summary: 设备列表
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer}
+        - name: per_page
+          in: query
+          schema: {type: integer}
+        - name: sort
+          in: query
+          schema: {type: string, enum: [name, created_at, status]}
+        - name: filter.kitchen_id
+          in: query
+          schema: {type: string}
+        - name: filter.status
+          in: query
+          schema: {type: string, enum: [active, isolated, repairing, standby, scrapped]}
+        - name: filter.type
+          in: query
+          schema: {type: string}
+        - name: filter.risk
+          in: query
+          schema: {type: string, enum: [low, medium, high, none]}
+      responses:
+        '200':
+          description: ok
+    post:
+      summary: 创建设备
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentCreate'
+      responses:
+        '201':
+          description: ok
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /equipment/{id}:
+    get:
+      summary: 设备详情
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /incidents:
+    get:
+      summary: 异常列表
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer}
+        - name: per_page
+          in: query
+          schema: {type: integer}
+        - name: sort
+          in: query
+          schema: {type: string, enum: [title, reported_at, status]}
+        - name: filter.kitchen_id
+          in: query
+          schema: {type: string}
+        - name: filter.equipment_id
+          in: query
+          schema: {type: string}
+        - name: filter.status
+          in: query
+          schema: {type: string, enum: [pending_confirmation, isolated, repairing, pending_reinspect, recovered, scrapped]}
+        - name: filter.category
+          in: query
+          schema: {type: string, enum: [gas, high_temp, smoke, refrigeration, electrical, other]}
+        - name: filter.risk
+          in: query
+          schema: {type: string}
+        - name: filter.title
+          in: query
+          schema: {type: string}
+      responses:
+        '200': {description: ok}
+    post:
+      summary: 上报异常
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncidentCreate'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /incidents/{id}:
+    get:
+      summary: 异常详情
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /incidents/{id}/confirm:
+    post:
+      summary: 确认异常（非高风险）
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /incidents/{id}/force_isolate:
+    post:
+      summary: 强制隔离
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /incidents/{id}/start_repair:
+    post:
+      summary: 开始维修
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /incidents/{id}/complete_repair:
+    post:
+      summary: 完成维修
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /incidents/{id}/recover:
+    post:
+      summary: 恢复使用（高风险需先上传复检证据）
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvariantViolated'
+  /incidents/{id}/scrap:
+    post:
+      summary: 报废设备
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /incidents/{id}/timeline:
+    get:
+      summary: 事件时间线
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /repairs:
+    get:
+      summary: 维修列表
+      responses:
+        '200': {description: ok}
+    post:
+      summary: 开始维修
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incident_id]
+              properties:
+                incident_id: {type: string}
+      responses:
+        '201': {description: ok}
+  /repairs/{id}:
+    get:
+      summary: 维修详情
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /repairs/{id}/steps:
+    post:
+      summary: 新增处理步骤
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: {type: string}
+                duration: {type: integer, description: nanoseconds}
+      responses:
+        '200': {description: ok}
+  /repairs/{id}/parts:
+    post:
+      summary: 新增备件消耗
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_name, quantity]
+              properties:
+                part_name: {type: string}
+                quantity: {type: integer, minimum: 1}
+                unit_price: {type: number}
+                currency: {type: string}
+      responses:
+        '200': {description: ok}
+  /repairs/{id}/external:
+    post:
+      summary: 新增外部服务记录占位
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider: {type: string}
+                reference_code: {type: string}
+                note: {type: string}
+      responses:
+        '200': {description: ok}
+  /repairs/{id}/complete:
+    post:
+      summary: 完成维修
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /repairs/{id}/cancel:
+    post:
+      summary: 取消维修
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /inspections/templates:
+    get:
+      summary: 巡检模板列表
+      responses:
+        '200': {description: ok}
+    post:
+      summary: 创建巡检模板
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TemplateCreate'
+      responses:
+        '201': {description: ok}
+  /inspections/tasks:
+    get:
+      summary: 巡检任务列表
+      responses:
+        '200': {description: ok}
+    post:
+      summary: 创建巡检任务
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201': {description: ok}
+  /inspections/tasks/{id}/start:
+    post:
+      summary: 开始巡检
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /inspections/tasks/{id}/result:
+    post:
+      summary: 提交巡检结果
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                values: {type: object, additionalProperties: {type: number}}
+                booleans: {type: object, additionalProperties: {type: boolean}}
+                notes: {type: string}
+                thresholds:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name: {type: string}
+                      min: {type: number}
+                      max: {type: number}
+                      unit: {type: string}
+      responses:
+        '201': {description: ok}
+  /recovery/evidence:
+    post:
+      summary: 新增复检证据
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [incident_id]
+              properties:
+                incident_id: {type: string}
+                notes: {type: string}
+                photo_path: {type: string}
+      responses:
+        '201': {description: ok}
+  /recovery/inbox:
+    get:
+      summary: 本地通知收件箱
+      responses:
+        '200': {description: ok}
+  /alerts:
+    get:
+      summary: 风险告警列表
+      responses:
+        '200': {description: ok}
+  /alerts/open:
+    get:
+      summary: 未处理告警
+      responses:
+        '200': {description: ok}
+  /alerts/mine:
+    get:
+      summary: 我的待办告警
+      responses:
+        '200': {description: ok}
+  /alerts/{id}/ack:
+    post:
+      summary: 确认告警
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /alerts/{id}/resolve:
+    post:
+      summary: 解决告警
+      parameters:
+        - $ref: '#/components/parameters/IDPath'
+      responses:
+        '200': {description: ok}
+  /audit:
+    get:
+      summary: 审计日志
+      responses:
+        '200': {description: ok}
+  /audit/export:
+    get:
+      summary: 导出审计日志 (CSV)
+      responses:
+        '200':
+          description: CSV 文件
+          content:
+            text/csv:
+              schema: {type: string}
+  /audit/profiles:
+    get:
+      summary: 设备档案列表
+      responses:
+        '200': {description: ok}
+  /attachments:
+    post:
+      summary: 上传附件
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201': {description: ok}
+components:
+  parameters:
+    IDPath:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    ValidationError:
+      description: 校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 状态冲突
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvariantViolated:
+      description: 业务不变量被破坏
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 权限不足
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            field_errors:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: {type: string}
+                  tag: {type: string}
+                  message: {type: string}
+            request_id: {type: string}
+    Pagination:
+      type: object
+      properties:
+        page: {type: integer}
+        per_page: {type: integer}
+        total: {type: integer, format: int64}
+        total_pages: {type: integer}
+    ListResponse:
+      type: object
+      properties:
+        data: {type: array, items: {}}
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    Kitchen:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        address: {type: string}
+        manager_name: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        version: {type: integer}
+    KitchenCreate:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 100}
+        address: {type: string, maxLength: 500}
+        manager_name: {type: string, maxLength: 100}
+    Equipment:
+      type: object
+      properties:
+        id: {type: string}
+        kitchen_id: {type: string}
+        team_id: {type: string}
+        name: {type: string}
+        type: {type: string, enum: [oven, freezer, smoke_hood, gas_stove, refrigerator]}
+        serial_number: {type: string}
+        risk_level: {type: string, enum: [low, medium, high, none]}
+        status: {type: string, enum: [active, isolated, repairing, standby, scrapped]}
+        location: {type: string}
+        manufacturer: {type: string}
+        notes: {type: string}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    EquipmentCreate:
+      type: object
+      required: [kitchen_id, name, type]
+      properties:
+        kitchen_id: {type: string}
+        team_id: {type: string}
+        name: {type: string, maxLength: 100}
+        type: {type: string, enum: [oven, freezer, smoke_hood, gas_stove, refrigerator]}
+        serial_number: {type: string, maxLength: 100}
+        risk_level: {type: string, enum: [low, medium, high, none]}
+        location: {type: string}
+        manufacturer: {type: string}
+        notes: {type: string}
+    Incident:
+      type: object
+      properties:
+        id: {type: string}
+        equipment_id: {type: string}
+        kitchen_id: {type: string}
+        reporter_id: {type: string}
+        reporter_name: {type: string}
+        category: {type: string}
+        risk_level: {type: string}
+        status: {type: string, enum: [pending_confirmation, isolated, repairing, pending_reinspect, recovered, scrapped]}
+        title: {type: string}
+        description: {type: string}
+        occurred_at: {type: string, format: date-time}
+        reported_at: {type: string, format: date-time}
+        confirmed_at: {type: string, format: date-time, nullable: true}
+        isolated_at: {type: string, format: date-time, nullable: true}
+        recovered_at: {type: string, format: date-time, nullable: true}
+        scrapped_at: {type: string, format: date-time, nullable: true}
+        idempotency_key: {type: string}
+        version: {type: integer}
+    IncidentCreate:
+      type: object
+      required: [equipment_id, category, title, idempotency_key]
+      properties:
+        equipment_id: {type: string}
+        category: {type: string, enum: [gas, high_temp, smoke, refrigeration, electrical, other]}
+        risk_level: {type: string, enum: [low, medium, high, none]}
+        title: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 2000}
+        occurred_at: {type: string, format: date-time}
+        idempotency_key: {type: string, maxLength: 128, pattern: '^[A-Za-z0-9\-_:]+$'}
+        photo_filenames:
+          type: array
+          items: {type: string}
+        photo_mime_types:
+          type: array
+          items: {type: string}
+        photo_paths:
+          type: array
+          items: {type: string}
+    TemplateCreate:
+      type: object
+      required: [name, items]
+      properties:
+        name: {type: string, maxLength: 100}
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: {type: string, maxLength: 100}
+              required: {type: boolean}
+        thresholds:
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: {type: string}
+              min: {type: number}
+              max: {type: number}
+              unit: {type: string}
+    TaskCreate:
+      type: object
+      required: [equipment_id, template_id, scheduled_at, due_at]
+      properties:
+        equipment_id: {type: string}
+        team_id: {type: string}
+        template_id: {type: string}
+        scheduled_at: {type: string, format: date-time}
+        due_at: {type: string, format: date-time}
+        assignee_id: {type: string}
+  securitySchemes:
+    actor_header:
+      type: apiKey
+      in: header
+      name: X-Actor-Id
+      description: 演示用 actor header；生产环境替换为标准认证。
+security:
+  - actor_header: []

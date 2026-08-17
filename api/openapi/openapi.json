@@ -1,0 +1,187 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "社区厨房设备安全维护平台 API",
+    "version": "1.0.0",
+    "description": "社区厨房设备安全维护平台：异常上报、隔离、维修、复检、恢复全流程。后端使用 Go 1.24 + Gin + pgx，前端使用 Vue 3 + TypeScript + Vite + Pinia。"
+  },
+  "servers": [
+    { "url": "/api/v1", "description": "本地服务" }
+  ],
+  "tags": [
+    { "name": "kitchen", "description": "厨房与责任班组" },
+    { "name": "equipment", "description": "设备档案与状态" },
+    { "name": "incident", "description": "异常上报与生命周期" },
+    { "name": "repair", "description": "维修协作" },
+    { "name": "inspection", "description": "巡检与维护计划" },
+    { "name": "recovery", "description": "复检、通知、替代设备、活动影响" },
+    { "name": "alert", "description": "风险告警与待办" },
+    { "name": "audit", "description": "审计与档案" },
+    { "name": "attachment", "description": "本地附件存储" }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": { "summary": "存活检查", "tags": ["system"], "responses": { "200": { "description": "服务存活" } } }
+    },
+    "/readyz": {
+      "get": { "summary": "就绪检查", "tags": ["system"], "responses": { "200": { "description": "服务就绪" } } }
+    },
+    "/api/v1/version": {
+      "get": { "summary": "版本信息", "tags": ["system"], "responses": { "200": { "description": "版本信息" } } }
+    },
+    "/api/v1/openapi.json": {
+      "get": { "summary": "OpenAPI 规范", "tags": ["system"], "responses": { "200": { "description": "OpenAPI JSON" } } }
+    },
+    "/api/v1/kitchens": {
+      "get": {
+        "summary": "厨房列表（分页、排序、白名单筛选）",
+        "tags": ["kitchen"],
+        "parameters": [
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/PerPage" },
+          { "$ref": "#/components/parameters/Sort" },
+          { "name": "name", "in": "query", "schema": { "type": "string" } },
+          { "name": "manager", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "厨房列表", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KitchenListResponse" } } } } }
+      },
+      "post": {
+        "summary": "创建厨房（admin/manager）",
+        "tags": ["kitchen"],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KitchenInput" } } } },
+        "responses": { "201": { "description": "创建成功", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Kitchen" } } } } }
+      }
+    },
+    "/api/v1/kitchens/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "厨房详情", "tags": ["kitchen"], "responses": { "200": { "description": "厨房详情" } } },
+      "put": { "summary": "更新厨房", "tags": ["kitchen"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KitchenInput" } } } }, "responses": { "200": { "description": "更新成功" } } },
+      "delete": { "summary": "删除厨房（admin）", "tags": ["kitchen"], "responses": { "204": { "description": "删除成功" } } }
+    },
+    "/api/v1/kitchens/{id}/teams": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "厨房下的责任班组", "tags": ["kitchen"], "responses": { "200": { "description": "班组列表" } } },
+      "post": { "summary": "创建班组", "tags": ["kitchen"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TeamInput" } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/equipment": {
+      "get": { "summary": "设备列表", "tags": ["equipment"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "kitchen_id", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }, { "name": "type", "in": "query", "schema": { "type": "string" } }, { "name": "risk", "in": "query", "schema": { "type": "string" } }, { "name": "name", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "设备列表" } } },
+      "post": { "summary": "创建设备", "tags": ["equipment"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EquipmentInput" } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/equipment/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "设备详情", "tags": ["equipment"], "responses": { "200": { "description": "设备详情" } } },
+      "put": { "summary": "更新设备", "tags": ["equipment"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EquipmentUpdateInput" } } } }, "responses": { "200": { "description": "更新成功" } } },
+      "delete": { "summary": "删除设备", "tags": ["equipment"], "responses": { "204": { "description": "删除成功" } } }
+    },
+    "/api/v1/equipment/{id}/profile": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "设备档案", "tags": ["equipment"], "responses": { "200": { "description": "档案详情" } } },
+      "put": { "summary": "更新档案", "tags": ["equipment"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProfileInput" } } } }, "responses": { "200": { "description": "更新成功" } } }
+    },
+    "/api/v1/equipment/{id}/suspensions": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "设备停用时段", "tags": ["equipment"], "responses": { "200": { "description": "停用列表" } } }
+    },
+    "/api/v1/incidents": {
+      "get": { "summary": "异常列表", "tags": ["incident"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "kitchen_id", "in": "query", "schema": { "type": "string" } }, { "name": "equipment_id", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }, { "name": "category", "in": "query", "schema": { "type": "string" } }, { "name": "risk", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "异常列表" } } },
+      "post": { "summary": "上报异常", "tags": ["incident"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IncidentInput" } } } }, "responses": { "201": { "description": "上报成功" } } }
+    },
+    "/api/v1/incidents/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "异常详情", "tags": ["incident"], "responses": { "200": { "description": "异常详情" } } }
+    },
+    "/api/v1/incidents/{id}/confirm": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "确认异常（pending_confirmation → isolated）", "tags": ["incident"], "responses": { "200": { "description": "确认成功" } } } },
+    "/api/v1/incidents/{id}/force_isolate": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "强制隔离", "tags": ["incident"], "responses": { "200": { "description": "隔离成功" } } } },
+    "/api/v1/incidents/{id}/start_repair": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "开始维修", "tags": ["incident"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/incidents/{id}/complete_repair": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "完成维修（→ pending_reinspect）", "tags": ["incident"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/incidents/{id}/recover": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "恢复使用（高风险需复检证据）", "tags": ["incident"], "responses": { "200": { "description": "恢复成功" } } } },
+    "/api/v1/incidents/{id}/scrap": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "报废设备", "tags": ["incident"], "responses": { "200": { "description": "报废成功" } } } },
+    "/api/v1/incidents/{id}/timeline": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "事件时间线", "tags": ["incident"], "responses": { "200": { "description": "时间线" } } } },
+    "/api/v1/incidents/{id}/alternatives": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "替代设备列表", "tags": ["recovery"], "responses": { "200": { "description": "替代设备列表" } } },
+      "post": { "summary": "登记替代设备", "tags": ["recovery"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AlternativeInput" } } } }, "responses": { "201": { "description": "登记成功" } } }
+    },
+    "/api/v1/incidents/{id}/impacts": {
+      "parameters": [{ "$ref": "#/components/parameters/Id" }],
+      "get": { "summary": "活动影响列表", "tags": ["recovery"], "responses": { "200": { "description": "影响列表" } } },
+      "post": { "summary": "登记活动影响", "tags": ["recovery"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImpactInput" } } } }, "responses": { "201": { "description": "登记成功" } } }
+    },
+    "/api/v1/incidents/{id}/notifications": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "恢复通知列表", "tags": ["recovery"], "responses": { "200": { "description": "通知列表" } } } },
+    "/api/v1/repairs": {
+      "get": { "summary": "维修列表", "tags": ["repair"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "incident_id", "in": "query", "schema": { "type": "string" } }, { "name": "equipment_id", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "维修列表" } } },
+      "post": { "summary": "开始维修协作", "tags": ["repair"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "incident_id": { "type": "string" } }, "required": ["incident_id"] } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/repairs/{id}": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "维修详情", "tags": ["repair"], "responses": { "200": { "description": "维修详情" } } } },
+    "/api/v1/repairs/{id}/steps": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "新增处理步骤", "tags": ["repair"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RepairStepInput" } } } }, "responses": { "200": { "description": "添加成功" } } } },
+    "/api/v1/repairs/{id}/parts": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "新增备件消耗", "tags": ["repair"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RepairPartInput" } } } }, "responses": { "200": { "description": "添加成功" } } } },
+    "/api/v1/repairs/{id}/external": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "新增外部服务记录占位", "tags": ["repair"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RepairExternalInput" } } } }, "responses": { "200": { "description": "添加成功" } } } },
+    "/api/v1/repairs/{id}/complete": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "完成维修", "tags": ["repair"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/repairs/{id}/cancel": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "取消维修", "tags": ["repair"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/inspections/templates": {
+      "get": { "summary": "巡检模板列表", "tags": ["inspection"], "responses": { "200": { "description": "模板列表" } } },
+      "post": { "summary": "创建巡检模板", "tags": ["inspection"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TemplateInput" } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/inspections/templates/{id}": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "巡检模板详情", "tags": ["inspection"], "responses": { "200": { "description": "模板详情" } } } },
+    "/api/v1/inspections/tasks": {
+      "get": { "summary": "巡检任务列表", "tags": ["inspection"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "kitchen_id", "in": "query", "schema": { "type": "string" } }, { "name": "equipment_id", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "任务列表" } } },
+      "post": { "summary": "创建巡检任务", "tags": ["inspection"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskInput" } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/inspections/tasks/{id}": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "任务详情", "tags": ["inspection"], "responses": { "200": { "description": "任务详情" } } } },
+    "/api/v1/inspections/tasks/{id}/start": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "开始巡检", "tags": ["inspection"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/inspections/tasks/{id}/result": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "提交巡检结果（含阈值检测）", "tags": ["inspection"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskResultInput" } } } }, "responses": { "201": { "description": "提交成功" } } } },
+    "/api/v1/inspections/plans": {
+      "get": { "summary": "维护计划列表", "tags": ["inspection"], "responses": { "200": { "description": "计划列表" } } },
+      "post": { "summary": "创建维护计划", "tags": ["inspection"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PlanInput" } } } }, "responses": { "201": { "description": "创建成功" } } }
+    },
+    "/api/v1/recovery/evidence": { "post": { "summary": "新增复检证据", "tags": ["recovery"], "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EvidenceInput" } } } }, "responses": { "201": { "description": "添加成功" } } } },
+    "/api/v1/recovery/incidents/{id}/evidence": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "get": { "summary": "复检证据列表", "tags": ["recovery"], "responses": { "200": { "description": "证据列表" } } } },
+    "/api/v1/recovery/inbox": { "get": { "summary": "本地通知收件箱", "tags": ["recovery"], "responses": { "200": { "description": "收件箱" } } } },
+    "/api/v1/alerts": {
+      "get": { "summary": "风险告警列表", "tags": ["alert"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "assigned_to", "in": "query", "schema": { "type": "string" } }, { "name": "status", "in": "query", "schema": { "type": "string" } }, { "name": "type", "in": "query", "schema": { "type": "string" } }, { "name": "severity", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "告警列表" } } }
+    },
+    "/api/v1/alerts/open": { "get": { "summary": "未处理告警", "tags": ["alert"], "responses": { "200": { "description": "告警列表" } } } },
+    "/api/v1/alerts/mine": { "get": { "summary": "我的待办告警", "tags": ["alert"], "responses": { "200": { "description": "告警列表" } } } },
+    "/api/v1/alerts/{id}/ack": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "确认告警", "tags": ["alert"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/alerts/{id}/resolve": { "parameters": [{ "$ref": "#/components/parameters/Id" }], "post": { "summary": "解决告警", "tags": ["alert"], "responses": { "200": { "description": "操作成功" } } } },
+    "/api/v1/audit": { "get": { "summary": "审计日志", "tags": ["audit"], "parameters": [{ "$ref": "#/components/parameters/Page" }, { "$ref": "#/components/parameters/PerPage" }, { "$ref": "#/components/parameters/Sort" }, { "name": "actor_id", "in": "query", "schema": { "type": "string" } }, { "name": "action", "in": "query", "schema": { "type": "string" } }, { "name": "resource", "in": "query", "schema": { "type": "string" } }, { "name": "resource_id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "审计列表" } } } },
+    "/api/v1/audit/export": { "get": { "summary": "导出审计日志（CSV）", "tags": ["audit"], "responses": { "200": { "description": "CSV 文件", "content": { "text/csv": { "schema": { "type": "string" } } } } } } },
+    "/api/v1/audit/profiles": { "get": { "summary": "设备档案列表", "tags": ["audit"], "responses": { "200": { "description": "档案列表" } } } },
+    "/api/v1/attachments": { "post": { "summary": "上传附件", "tags": ["attachment"], "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } }, "required": ["file"] } } } }, "responses": { "201": { "description": "上传成功" } } } },
+    "/api/v1/attachments/{path}": { "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }], "get": { "summary": "下载附件", "tags": ["attachment"], "responses": { "200": { "description": "文件内容" } } } }
+  },
+  "components": {
+    "parameters": {
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+      "PerPage": { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200 } },
+      "Sort": { "name": "sort", "in": "query", "description": "格式：`field[:desc]`", "schema": { "type": "string" } },
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+    },
+    "schemas": {
+      "Kitchen": { "type": "object", "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "address": { "type": "string" }, "manager_name": { "type": "string" }, "version": { "type": "integer" }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" } } },
+      "KitchenInput": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 100 }, "address": { "type": "string", "maxLength": 500 }, "manager_name": { "type": "string", "maxLength": 100 } }, "required": ["name"] },
+      "TeamInput": { "type": "object", "properties": { "name": { "type": "string" }, "leader_name": { "type": "string" }, "phone": { "type": "string" } }, "required": ["name"] },
+      "KitchenListResponse": { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Kitchen" } }, "pagination": { "$ref": "#/components/schemas/Pagination" } } },
+      "Pagination": { "type": "object", "properties": { "page": { "type": "integer" }, "per_page": { "type": "integer" }, "total": { "type": "integer" }, "total_pages": { "type": "integer" } } },
+      "EquipmentInput": { "type": "object", "properties": { "kitchen_id": { "type": "string" }, "team_id": { "type": "string" }, "name": { "type": "string" }, "type": { "type": "string", "enum": ["oven", "freezer", "smoke_hood", "gas_stove", "refrigerator"] }, "serial_number": { "type": "string" }, "risk_level": { "type": "string", "enum": ["low", "medium", "high", "none"] }, "location": { "type": "string" }, "manufacturer": { "type": "string" }, "notes": { "type": "string" } }, "required": ["kitchen_id", "name", "type"] },
+      "EquipmentUpdateInput": { "type": "object", "properties": { "name": { "type": "string" }, "location": { "type": "string" }, "manufacturer": { "type": "string" }, "notes": { "type": "string" } }, "required": ["name"] },
+      "ProfileInput": { "type": "object", "properties": { "manufacturer": { "type": "string" }, "model_number": { "type": "string" }, "purchase_price": { "type": "number" }, "currency": { "type": "string" }, "warranty_expiry": { "type": "string" }, "metadata": { "type": "object", "additionalProperties": { "type": "string" } } } },
+      "IncidentInput": { "type": "object", "properties": { "equipment_id": { "type": "string" }, "category": { "type": "string", "enum": ["gas", "high_temp", "smoke", "refrigeration", "electrical", "other"] }, "risk_level": { "type": "string", "enum": ["low", "medium", "high", "none"] }, "title": { "type": "string" }, "description": { "type": "string" }, "occurred_at": { "type": "string", "format": "date-time" }, "idempotency_key": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" }, "photo_filenames": { "type": "array", "items": { "type": "string" } }, "photo_mime_types": { "type": "array", "items": { "type": "string" } }, "photo_paths": { "type": "array", "items": { "type": "string" } } }, "required": ["equipment_id", "category", "title", "idempotency_key"] },
+      "AlternativeInput": { "type": "object", "properties": { "original_id": { "type": "string" }, "substitute_id": { "type": "string" }, "notes": { "type": "string" } }, "required": ["original_id", "substitute_id"] },
+      "ImpactInput": { "type": "object", "properties": { "activity_name": { "type": "string" }, "impact_type": { "type": "string", "enum": ["suspended", "delayed", "cancelled", "replaced"] }, "description": { "type": "string" } }, "required": ["activity_name", "impact_type"] },
+      "RepairStepInput": { "type": "object", "properties": { "description": { "type": "string" }, "duration": { "type": "integer" } }, "required": ["description"] },
+      "RepairPartInput": { "type": "object", "properties": { "part_name": { "type": "string" }, "quantity": { "type": "integer", "minimum": 1 }, "unit_price": { "type": "number" }, "currency": { "type": "string" } }, "required": ["part_name", "quantity"] },
+      "RepairExternalInput": { "type": "object", "properties": { "provider": { "type": "string" }, "reference_code": { "type": "string" }, "note": { "type": "string" } }, "required": ["provider"] },
+      "TemplateInput": { "type": "object", "properties": { "name": { "type": "string" }, "items": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "required": { "type": "boolean" } } } }, "thresholds": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "min": { "type": "number" }, "max": { "type": "number" }, "unit": { "type": "string" } } } } }, "required": ["name", "items"] },
+      "TaskInput": { "type": "object", "properties": { "equipment_id": { "type": "string" }, "team_id": { "type": "string" }, "template_id": { "type": "string" }, "scheduled_at": { "type": "string", "format": "date-time" }, "due_at": { "type": "string", "format": "date-time" }, "assignee_id": { "type": "string" } }, "required": ["equipment_id", "template_id", "scheduled_at", "due_at"] },
+      "TaskResultInput": { "type": "object", "properties": { "values": { "type": "object", "additionalProperties": { "type": "number" } }, "booleans": { "type": "object", "additionalProperties": { "type": "boolean" } }, "notes": { "type": "string" }, "thresholds": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "min": { "type": "number" }, "max": { "type": "number" }, "unit": { "type": "string" } } } } } },
+      "PlanInput": { "type": "object", "properties": { "equipment_id": { "type": "string" }, "name": { "type": "string" }, "interval_sec": { "type": "integer", "minimum": 1 }, "next_run_at": { "type": "string", "format": "date-time" } }, "required": ["equipment_id", "name", "interval_sec", "next_run_at"] },
+      "EvidenceInput": { "type": "object", "properties": { "incident_id": { "type": "string" }, "notes": { "type": "string" }, "photo_path": { "type": "string" } }, "required": ["incident_id"] },
+      "Error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "field_errors": { "type": "array", "items": { "type": "object", "properties": { "field": { "type": "string" }, "tag": { "type": "string" }, "message": { "type": "string" } } } }, "request_id": { "type": "string" }, "details": { "type": "object", "additionalProperties": true } } }
+    },
+    "securitySchemes": {
+      "actor_header": { "type": "apiKey", "in": "header", "name": "X-Actor-Id", "description": "演示用：X-Actor-Id / X-Actor-Name / X-Actor-Role / X-Actor-Kitchen" }
+    }
+  },
+  "security": [{ "actor_header": [] }]
+}

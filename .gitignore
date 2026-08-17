@@ -1,0 +1,32 @@
+# Binaries
+/bin/
+/dist/
+*.exe
+
+# Dependency caches
+/node_modules/
+/web/node_modules/
+/web/dist/
+
+# Local env
+.env
+.env.local
+
+# Logs and runtime data
+/var/
+*.log
+logs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Test caches
+*.test
+*.out
+coverage.out
+
+# OS
+.DS_Store
+Thumbs.db
