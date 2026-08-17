@@ -59,6 +59,16 @@ type Incident struct {
 	UpdatedAt      time.Time
 	Version        int
 	Photos         []IncidentPhoto
+	Transitions    []IncidentTransition
+}
+
+type IncidentTransition struct {
+	From      IncidentStatus
+	To        IncidentStatus
+	ActorID   string
+	ActorName string
+	ChangedAt time.Time
+	Version   int
 }
 
 // NewIncident constructs an incident. The initial status is pending_confirmation
@@ -121,10 +131,8 @@ func (i *Incident) Confirm(by Actor) error {
 		// High-risk incidents start in isolated, this transition is invalid.
 		return ErrStateTransition
 	}
-	i.Status = IncidentStatusIsolated
+	i.applyTransition(IncidentStatusIsolated, by)
 	i.ConfirmedAt = time.Now().UTC()
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
 	return nil
 }
 
@@ -137,10 +145,8 @@ func (i *Incident) ForceIsolate(by Actor) error {
 	if i.Status == IncidentStatusIsolated {
 		return nil
 	}
-	i.Status = IncidentStatusIsolated
+	i.applyTransition(IncidentStatusIsolated, by)
 	i.IsolatedAt = time.Now().UTC()
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
 	return nil
 }
 
@@ -149,9 +155,7 @@ func (i *Incident) StartRepair(by Actor) error {
 	if i.Status != IncidentStatusIsolated && i.Status != IncidentStatusPending {
 		return ErrStateTransition
 	}
-	i.Status = IncidentStatusRepairing
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
+	i.applyTransition(IncidentStatusRepairing, by)
 	return nil
 }
 
@@ -161,9 +165,7 @@ func (i *Incident) CompleteRepair(by Actor) error {
 	if i.Status != IncidentStatusRepairing {
 		return ErrStateTransition
 	}
-	i.Status = IncidentStatusReinspect
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
+	i.applyTransition(IncidentStatusReinspect, by)
 	return nil
 }
 
@@ -181,10 +183,8 @@ func (i *Incident) Recover(by Actor, hasEvidence bool) error {
 		// high-risk must pass through pending_reinspect before recovered
 		return ErrStateTransition
 	}
-	i.Status = IncidentStatusRecovered
+	i.applyTransition(IncidentStatusRecovered, by)
 	i.RecoveredAt = time.Now().UTC()
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
 	return nil
 }
 
@@ -193,11 +193,36 @@ func (i *Incident) Scrap(by Actor) error {
 	if i.Status == IncidentStatusRecovered || i.Status == IncidentStatusScrapped {
 		return ErrStateTransition
 	}
-	i.Status = IncidentStatusScrapped
+	i.applyTransition(IncidentStatusScrapped, by)
 	i.ScrappedAt = time.Now().UTC()
-	i.UpdatedAt = time.Now().UTC()
-	_ = by
 	return nil
+}
+
+func (i *Incident) applyTransition(target IncidentStatus, actor Actor) {
+	from := i.Status
+	now := time.Now().UTC()
+	i.Status = target
+	i.UpdatedAt = now
+	i.Version++
+	i.Transitions = append(i.Transitions, IncidentTransition{
+		From: from, To: target, ActorID: actor.ID, ActorName: actor.Name, ChangedAt: now, Version: i.Version,
+	})
+}
+
+func (i *Incident) TransitionHistory() []IncidentTransition {
+	if len(i.Transitions) == 0 {
+		return nil
+	}
+	out := make([]IncidentTransition, len(i.Transitions))
+	copy(out, i.Transitions)
+	return out
+}
+
+func (i *Incident) LastTransition() (IncidentTransition, bool) {
+	if len(i.Transitions) == 0 {
+		return IncidentTransition{}, false
+	}
+	return i.Transitions[len(i.Transitions)-1], true
 }
 
 // AddPhoto attaches a photo record to the incident in memory.

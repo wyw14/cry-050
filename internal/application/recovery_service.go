@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/cry050/community-kitchen/internal/domain"
 )
@@ -30,6 +31,9 @@ func (s *RecoveryService) AddEvidence(ctx context.Context, in AddEvidenceInput, 
 	if inc.Status != domain.IncidentStatusReinspect {
 		return nil, domain.ErrStateTransition
 	}
+	if err := validateTransitionVersion(inc); err != nil {
+		return nil, err
+	}
 	ev, err := domain.NewReinspectionEvidence(inc.ID, inc.EquipmentID, actor, in.Notes, in.PhotoPath)
 	if err != nil {
 		return nil, err
@@ -38,8 +42,22 @@ func (s *RecoveryService) AddEvidence(ctx context.Context, in AddEvidenceInput, 
 		return nil, err
 	}
 	audit(ctx, s.deps, actor, "add_evidence", "reinspection_evidence", ev.ID, inc.KitchenID, "", ev.Notes)
-	timeline(ctx, s.deps, inc.ID, "evidence.added", actor.ID, actor.Name, "复检证据已上传")
+	timeline(ctx, s.deps, inc.ID, "evidence.added", actor.ID, actor.Name, fmt.Sprintf("复检证据已上传，异常版本 %d", inc.Version))
 	return ev, nil
+}
+
+func validateTransitionVersion(incident *domain.Incident) error {
+	if incident == nil {
+		return domain.ErrInvalidArgument
+	}
+	last, ok := incident.LastTransition()
+	if !ok {
+		return nil
+	}
+	if last.To != incident.Status || last.Version != incident.Version {
+		return domain.ErrInvariantViolated
+	}
+	return nil
 }
 
 func (s *RecoveryService) ListEvidence(ctx context.Context, incidentID domain.ID) ([]*domain.ReinspectionEvidence, error) {

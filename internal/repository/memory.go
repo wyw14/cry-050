@@ -486,10 +486,9 @@ func (r *MemoryIncidentRepository) Update(ctx context.Context, i *domain.Inciden
 	if !ok {
 		return domain.ErrNotFound
 	}
-	if ex.Version != i.Version {
+	if i.Version != ex.Version+1 {
 		return domain.ErrConflict
 	}
-	i.Version++
 	i.UpdatedAt = time.Now().UTC()
 	r.store.incidents[i.ID] = cloneIncident(i)
 	return nil
