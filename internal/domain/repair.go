@@ -2,8 +2,63 @@ package domain
 
 import (
 	"context"
+	"strings"
 	"time"
 )
+
+type RecoveryNotificationState string
+
+const (
+	RecoveryNotificationBlocked RecoveryNotificationState = "blocked"
+	RecoveryNotificationPending RecoveryNotificationState = "pending"
+)
+
+// DowntimeImpact is the stable operational snapshot attached to a repair.
+type DowntimeImpact struct {
+	StartedAt              time.Time                 `json:"started_at"`
+	EndedAt                time.Time                 `json:"ended_at"`
+	Duration               time.Duration             `json:"duration"`
+	AlternativeEquipmentID ID                        `json:"alternative_equipment_id"`
+	AffectedActivities     []string                  `json:"affected_activities"`
+	RecoveryNotification   RecoveryNotificationState `json:"recovery_notification"`
+}
+
+func newDowntimeImpact(startedAt time.Time) DowntimeImpact {
+	return DowntimeImpact{
+		StartedAt:            startedAt,
+		AffectedActivities:   make([]string, 0),
+		RecoveryNotification: RecoveryNotificationBlocked,
+	}
+}
+
+func (d *DowntimeImpact) finish(endedAt time.Time) error {
+	if d.StartedAt.IsZero() || endedAt.Before(d.StartedAt) {
+		return ErrInvalidArgument
+	}
+	d.EndedAt = endedAt
+	d.Duration = endedAt.Sub(d.StartedAt)
+	d.RecoveryNotification = RecoveryNotificationPending
+	return d.validate(true)
+}
+
+func (d DowntimeImpact) validate(completed bool) error {
+	if d.StartedAt.IsZero() {
+		return ErrInvalidArgument
+	}
+	if !completed {
+		if !d.EndedAt.IsZero() || d.Duration != 0 || d.RecoveryNotification != RecoveryNotificationBlocked {
+			return ErrInvalidArgument
+		}
+		return nil
+	}
+	if d.EndedAt.IsZero() || d.EndedAt.Before(d.StartedAt) {
+		return ErrInvalidArgument
+	}
+	if d.Duration != d.EndedAt.Sub(d.StartedAt) || d.RecoveryNotification != RecoveryNotificationPending {
+		return ErrInvalidArgument
+	}
+	return nil
+}
 
 // RepairStep is one step in a repair collaboration.
 type RepairStep struct {
@@ -48,6 +103,7 @@ type Repair struct {
 	ID          ID
 	IncidentID  ID
 	EquipmentID ID
+	Downtime    DowntimeImpact `json:"downtime"`
 	StartedAt   time.Time
 	CompletedAt time.Time
 	Status      string // in_progress, completed, cancelled
@@ -69,12 +125,43 @@ func NewRepair(incidentID, equipmentID ID) (*Repair, error) {
 		ID:          NewID(),
 		IncidentID:  incidentID,
 		EquipmentID: equipmentID,
+		Downtime:    newDowntimeImpact(now),
 		StartedAt:   now,
 		Status:      "in_progress",
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		Version:     1,
 	}, nil
+}
+
+// PlanDowntimeImpact records the operational fallback before work completes.
+func (r *Repair) PlanDowntimeImpact(alternativeEquipmentID ID, activities []string) error {
+	if r.Status != "in_progress" {
+		return ErrStateTransition
+	}
+	if alternativeEquipmentID == r.EquipmentID {
+		return ErrInvalidArgument
+	}
+	seen := make(map[string]struct{}, len(activities))
+	normalized := make([]string, 0, len(activities))
+	for _, activity := range activities {
+		activity = strings.TrimSpace(activity)
+		if activity == "" {
+			continue
+		}
+		if _, duplicate := seen[activity]; duplicate {
+			continue
+		}
+		seen[activity] = struct{}{}
+		normalized = append(normalized, activity)
+	}
+	r.Downtime.AlternativeEquipmentID = alternativeEquipmentID
+	r.Downtime.AffectedActivities = normalized
+	if err := r.Downtime.validate(false); err != nil {
+		return err
+	}
+	r.UpdatedAt = time.Now().UTC()
+	return nil
 }
 
 // AddStep appends a repair step with the next order index.
@@ -162,9 +249,13 @@ func (r *Repair) Complete(by Actor) error {
 	if r.Status != "in_progress" {
 		return ErrStateTransition
 	}
+	completedAt := time.Now().UTC()
+	if err := r.Downtime.finish(completedAt); err != nil {
+		return err
+	}
 	r.Status = "completed"
-	r.CompletedAt = time.Now().UTC()
-	r.UpdatedAt = time.Now().UTC()
+	r.CompletedAt = completedAt
+	r.UpdatedAt = completedAt
 	_ = by
 	return nil
 }

@@ -90,6 +90,11 @@ func cloneRepair(r *domain.Repair) *domain.Repair {
 		copy(e, r.External)
 		cp.External = e
 	}
+	if r.Downtime.AffectedActivities != nil {
+		activities := make([]string, len(r.Downtime.AffectedActivities))
+		copy(activities, r.Downtime.AffectedActivities)
+		cp.Downtime.AffectedActivities = activities
+	}
 	return &cp
 }
 func cloneTemplate(t *domain.InspectionTemplate) *domain.InspectionTemplate {
