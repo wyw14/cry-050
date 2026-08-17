@@ -104,23 +104,53 @@ func (e *Equipment) MarkStatus(target EquipmentStatus) error {
 	if e.Status == EquipmentStatusScrapped {
 		return ErrStateTransition
 	}
-	allowed := false
-	switch e.Status {
-	case EquipmentStatusActive:
-		allowed = target == EquipmentStatusIsolated || target == EquipmentStatusRepairing || target == EquipmentStatusScrapped
-	case EquipmentStatusIsolated:
-		allowed = target == EquipmentStatusRepairing || target == EquipmentStatusStandby || target == EquipmentStatusScrapped
-	case EquipmentStatusRepairing:
-		allowed = target == EquipmentStatusStandby || target == EquipmentStatusScrapped || target == EquipmentStatusIsolated
-	case EquipmentStatusStandby:
-		allowed = target == EquipmentStatusActive || target == EquipmentStatusScrapped || target == EquipmentStatusRepairing
-	}
-	if !allowed {
+	if !(EquipmentTransitionPolicy{From: e.Status, To: target}).Allowed() {
 		return ErrStateTransition
 	}
 	e.Status = target
 	e.UpdatedAt = time.Now().UTC()
 	return nil
+}
+
+type EquipmentTransitionPolicy struct {
+	From EquipmentStatus
+	To   EquipmentStatus
+}
+
+func (p EquipmentTransitionPolicy) Allowed() bool {
+	if p.To == EquipmentStatusScrapped {
+		return p.From != EquipmentStatusScrapped
+	}
+	switch p.From {
+	case EquipmentStatusActive:
+		return p.To == EquipmentStatusIsolated
+	case EquipmentStatusIsolated:
+		return p.To == EquipmentStatusRepairing
+	case EquipmentStatusRepairing:
+		return p.To == EquipmentStatusStandby || p.To == EquipmentStatusIsolated
+	case EquipmentStatusStandby:
+		return p.To == EquipmentStatusActive || p.To == EquipmentStatusRepairing
+	default:
+		return false
+	}
+}
+
+func (p EquipmentTransitionPolicy) RequiresInspection() bool {
+	return p.To == EquipmentStatusActive && p.From == EquipmentStatusStandby
+}
+
+func (p EquipmentTransitionPolicy) IsSafetyDowngrade() bool {
+	return p.From == EquipmentStatusActive && p.To == EquipmentStatusIsolated
+}
+
+func EquipmentStatusPath(from, to EquipmentStatus) []EquipmentStatus {
+	if from == to {
+		return []EquipmentStatus{from}
+	}
+	if !(EquipmentTransitionPolicy{From: from, To: to}).Allowed() {
+		return nil
+	}
+	return []EquipmentStatus{from, to}
 }
 
 // IsAvailableForUse reports whether equipment is currently usable.
