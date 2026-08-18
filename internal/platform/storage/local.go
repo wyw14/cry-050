@@ -68,6 +68,9 @@ func (s *LocalFileStorage) Validate(filename, mimeType string, size int64) error
 }
 
 func (s *LocalFileStorage) Save(ctx context.Context, filename, mimeType string, data []byte) (string, error) {
+	if err := contextErr(ctx); err != nil {
+		return "", err
+	}
 	if err := s.Validate(filename, mimeType, int64(len(data))); err != nil {
 		return "", err
 	}
@@ -90,15 +93,69 @@ func (s *LocalFileStorage) Save(ctx context.Context, filename, mimeType string, 
 	if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
 		return "", fmt.Errorf("storage: mkdir: %w", err)
 	}
-	f, err := os.OpenFile(absPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+	tmpPath := absPath + ".partial"
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", fmt.Errorf("storage: create file: %w", err)
 	}
-	defer f.Close()
-	if _, err := f.Write(data); err != nil {
-		return "", fmt.Errorf("storage: write: %w", err)
+	committed := false
+	defer func() {
+		_ = f.Close()
+		if !committed {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := writeWithContext(ctx, f, data); err != nil {
+		return "", err
 	}
+	if err := f.Sync(); err != nil {
+		return "", fmt.Errorf("storage: sync: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return "", fmt.Errorf("storage: close: %w", err)
+	}
+	if err := contextErr(ctx); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmpPath, absPath); err != nil {
+		return "", fmt.Errorf("storage: publish: %w", err)
+	}
+	committed = true
 	return relPath, nil
+}
+
+func contextErr(ctx context.Context) error {
+	if ctx == nil {
+		return fmt.Errorf("storage: nil context")
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return nil
+	}
+}
+
+func writeWithContext(ctx context.Context, dst io.Writer, data []byte) error {
+	const chunkSize = 32 * 1024
+	for offset := 0; offset < len(data); {
+		if err := contextErr(ctx); err != nil {
+			return err
+		}
+		end := offset + chunkSize
+		if end > len(data) {
+			end = len(data)
+		}
+		n, err := dst.Write(data[offset:end])
+		if err != nil {
+			return fmt.Errorf("storage: write: %w", err)
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+		offset += n
+	}
+	return contextErr(ctx)
 }
 
 func (s *LocalFileStorage) Read(ctx context.Context, path string) ([]byte, error) {
