@@ -32,9 +32,8 @@ func (a *LocalInboxAdapter) Send(ctx context.Context, n *domain.RecoveryNotifica
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	cp := *n
-	cp.MarkDelivered()
-	a.inbox = append(a.inbox, &cp)
+	n.MarkDelivered()
+	a.inbox = append(a.inbox, n)
 	a.sent++
 	_ = time.Now().UTC()
 	return nil
@@ -43,12 +42,7 @@ func (a *LocalInboxAdapter) Send(ctx context.Context, n *domain.RecoveryNotifica
 func (a *LocalInboxAdapter) Inbox() []*domain.RecoveryNotification {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := make([]*domain.RecoveryNotification, len(a.inbox))
-	for i, n := range a.inbox {
-		cp := *n
-		out[i] = &cp
-	}
-	return out
+	return a.inbox
 }
 
 func (a *LocalInboxAdapter) Stats() (sent, failed int) {
