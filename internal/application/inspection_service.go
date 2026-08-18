@@ -5,10 +5,18 @@ import (
 	"time"
 
 	"github.com/cry050/community-kitchen/internal/domain"
+	"github.com/cry050/community-kitchen/internal/platform/storage"
 )
 
 type InspectionService struct {
 	deps *Deps
+}
+
+func (s *InspectionService) SaveEvidenceAttachment(ctx context.Context, filename, mimeType string, data []byte) (string, error) {
+	if s.deps.Files == nil {
+		return "", storage.ErrNoStorage
+	}
+	return s.deps.Files.Save(ctx, filename, mimeType, data)
 }
 
 func NewInspectionService(deps *Deps) *InspectionService {
