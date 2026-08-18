@@ -150,22 +150,37 @@ func (s *InspectionService) ListPlans(ctx context.Context, page domain.Page) ([]
 
 // MarkOverdue transitions pending tasks past their due date to overdue.
 func (s *InspectionService) MarkOverdue(ctx context.Context, now time.Time) error {
+	if err := requireActiveContext(ctx); err != nil {
+		return err
+	}
 	page := domain.Page{Limit: 200}
 	tasks, _, err := s.deps.Inspections.ListTasks(ctx, page, domain.Sort{}, domain.Filter{"status": "pending"})
 	if err != nil {
 		return err
 	}
-	for _, t := range tasks {
+	for index, t := range tasks {
+		if err := taskLoopContext(ctx, index); err != nil {
+			return err
+		}
 		if now.Before(t.DueAt) {
 			continue
 		}
 		if err := t.MarkOverdue(now); err != nil {
 			continue
 		}
+		if err := taskWriteContext(ctx, t.ID); err != nil {
+			return err
+		}
 		if err := s.deps.Inspections.UpdateTask(ctx, t); err != nil {
-			continue
+			return err
+		}
+		if err := alertWriteContext(ctx, t.ID); err != nil {
+			return err
 		}
 		alert(ctx, s.deps, "overdue", "warning", "inspection_task", t.ID, t.KitchenID, t.AssigneeID, "巡检任务逾期")
+		if err := auditWriteContext(ctx, t.ID); err != nil {
+			return err
+		}
 	}
-	return nil
+	return shouldStopOverdueRun(ctx, len(tasks))
 }
