@@ -128,6 +128,23 @@ func (e *Equipment) IsAvailableForUse() bool {
 	return e.Status == EquipmentStatusActive
 }
 
+// Snapshot returns a detached profile value so callers can safely inspect or
+// edit metadata without sharing the repository's mutable map.
+func (p *EquipmentProfile) Snapshot() *EquipmentProfile {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	if p.Metadata == nil {
+		return &cp
+	}
+	cp.Metadata = make(map[string]string, len(p.Metadata))
+	for key, value := range p.Metadata {
+		cp.Metadata[key] = value
+	}
+	return &cp
+}
+
 // EquipmentRepository is the persistence contract for equipment.
 type EquipmentRepository interface {
 	Create(ctx context.Context, e *Equipment) error

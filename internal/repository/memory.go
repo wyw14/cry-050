@@ -135,8 +135,58 @@ func cloneAudit(a *domain.AuditEntry) *domain.AuditEntry                        
 func cloneAlert(a *domain.Alert) *domain.Alert                                  { cp := *a; return &cp }
 func cloneTimeline(e *domain.EventTimelineEntry) *domain.EventTimelineEntry     { cp := *e; return &cp }
 func cloneProfile(p *domain.EquipmentProfile) *domain.EquipmentProfile {
-	cp := *p
-	return &cp
+	return p.Snapshot()
+}
+
+func cloneProfileMetadata(src map[string]string) map[string]string {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]string, len(src))
+	for key, value := range src {
+		dst[key] = value
+	}
+	return dst
+}
+
+func mergeProfileMetadata(base, patch map[string]string) map[string]string {
+	out := cloneProfileMetadata(base)
+	if out == nil {
+		out = make(map[string]string, len(patch))
+	}
+	for key, value := range patch {
+		out[key] = value
+	}
+	return out
+}
+
+func removeProfileMetadata(src map[string]string, keys ...string) map[string]string {
+	out := cloneProfileMetadata(src)
+	for _, key := range keys {
+		delete(out, key)
+	}
+	return out
+}
+
+func profileMetadataEqual(left, right map[string]string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for key, value := range left {
+		if right[key] != value {
+			return false
+		}
+	}
+	return true
+}
+
+func profileMetadataKeys(src map[string]string) []string {
+	out := make([]string, 0, len(src))
+	for key := range src {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // MemoryKitchenRepository implements domain.KitchenRepository.
