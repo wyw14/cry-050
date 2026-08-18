@@ -102,7 +102,27 @@ func (s *RecoveryService) ListInbox(ctx context.Context) []*domain.RecoveryNotif
 	if s.deps.InboxAdapter == nil {
 		return nil
 	}
-	return s.deps.InboxAdapter.Inbox()
+	return cloneRecoveryInbox(s.deps.InboxAdapter.Inbox())
+}
+
+func cloneRecoveryInbox(items []*domain.RecoveryNotification) []*domain.RecoveryNotification {
+	if items == nil {
+		return nil
+	}
+	out := make([]*domain.RecoveryNotification, 0, len(items))
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		copy := *item
+		copy.Channel = string([]byte(item.Channel))
+		copy.Recipient = string([]byte(item.Recipient))
+		copy.Subject = string([]byte(item.Subject))
+		copy.Body = string([]byte(item.Body))
+		copy.Status = string([]byte(item.Status))
+		out = append(out, &copy)
+	}
+	return out
 }
 
 // ListSuspensions returns the suspension history of an equipment.

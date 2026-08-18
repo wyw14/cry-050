@@ -14,14 +14,14 @@ import (
 // operator can poll via API. This satisfies the "本地可验证" requirement.
 type LocalInboxAdapter struct {
 	mu     sync.Mutex
-	inbox  []*domain.RecoveryNotification
+	inbox  []notificationSnapshot
 	sent   int
 	failed int
 }
 
 func NewLocalInboxAdapter() *LocalInboxAdapter {
 	return &LocalInboxAdapter{
-		inbox: make([]*domain.RecoveryNotification, 0),
+		inbox: make([]notificationSnapshot, 0),
 	}
 }
 
@@ -32,8 +32,9 @@ func (a *LocalInboxAdapter) Send(ctx context.Context, n *domain.RecoveryNotifica
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	n.MarkDelivered()
-	a.inbox = append(a.inbox, n)
+	delivered := *n
+	delivered.MarkDelivered()
+	a.inbox = append(a.inbox, captureNotification(&delivered))
 	a.sent++
 	_ = time.Now().UTC()
 	return nil
@@ -42,7 +43,7 @@ func (a *LocalInboxAdapter) Send(ctx context.Context, n *domain.RecoveryNotifica
 func (a *LocalInboxAdapter) Inbox() []*domain.RecoveryNotification {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.inbox
+	return cloneSnapshots(a.inbox)
 }
 
 func (a *LocalInboxAdapter) Stats() (sent, failed int) {
