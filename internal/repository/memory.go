@@ -136,13 +136,6 @@ func cloneAlert(a *domain.Alert) *domain.Alert                                  
 func cloneTimeline(e *domain.EventTimelineEntry) *domain.EventTimelineEntry     { cp := *e; return &cp }
 func cloneProfile(p *domain.EquipmentProfile) *domain.EquipmentProfile {
 	cp := *p
-	if len(p.Metadata) > 0 {
-		m := make(map[string]string, len(p.Metadata))
-		for k, v := range p.Metadata {
-			m[k] = v
-		}
-		cp.Metadata = m
-	}
 	return &cp
 }
 
