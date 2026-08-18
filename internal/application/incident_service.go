@@ -12,10 +12,11 @@ import (
 
 type IncidentService struct {
 	deps *Deps
+	gate *idempotencyGate
 }
 
 func NewIncidentService(deps *Deps) *IncidentService {
-	return &IncidentService{deps: deps}
+	return &IncidentService{deps: deps, gate: newIdempotencyGate()}
 }
 
 type CreateIncidentInput struct {
@@ -38,6 +39,11 @@ func (s *IncidentService) Create(ctx context.Context, in CreateIncidentInput, ac
 	if in.IdempotencyKey == "" {
 		return nil, domain.ErrInvalidArgument
 	}
+	leave, err := s.gate.enter(ctx, in.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	// Idempotency: if a previous incident with this key exists, return it.
 	if existing, err := s.deps.Incidents.GetByIdempotencyKey(ctx, in.IdempotencyKey); err == nil {
 		return existing, nil
@@ -97,11 +103,8 @@ func (s *IncidentService) Create(ctx context.Context, in CreateIncidentInput, ac
 		}
 		inc.IsolatedAt = s.deps.Clock.Now()
 		// Open a suspension period.
-		sp, _ := domain.NewSuspensionPeriod(eq.ID, inc.ID, inc.IsolatedAt)
-		if sp != nil {
-			if err := s.deps.Recovery.CreateSuspension(ctx, sp); err != nil && !errors.Is(err, domain.ErrDuplicate) {
-				s.deps.Logger.Warn("create suspension", zap.Error(err))
-			}
+		if err := ensureIncidentSuspension(ctx, s.deps, eq.ID, inc.ID, inc.IsolatedAt); err != nil {
+			s.deps.Logger.Warn("create suspension", zap.Error(err))
 		}
 		// Raise a critical alert for high-risk incidents.
 		alert(ctx, s.deps, "high_risk", "critical", "incident", inc.ID, inc.KitchenID, "", "高风险异常已自动隔离: "+inc.Title)

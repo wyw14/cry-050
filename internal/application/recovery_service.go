@@ -2,9 +2,29 @@ package application
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/cry050/community-kitchen/internal/domain"
 )
+
+// ensureIncidentSuspension makes the high-risk incident side effect idempotent
+// after the caller has acquired the incident-key gate.
+func ensureIncidentSuspension(ctx context.Context, deps *Deps, equipmentID, incidentID domain.ID, startedAt time.Time) error {
+	if _, err := deps.Recovery.FindOpenSuspensionByIncident(ctx, incidentID); err == nil {
+		return nil
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	period, err := domain.NewSuspensionPeriod(equipmentID, incidentID, startedAt)
+	if err != nil {
+		return err
+	}
+	if err := deps.Recovery.CreateSuspension(ctx, period); err != nil && !errors.Is(err, domain.ErrDuplicate) {
+		return err
+	}
+	return nil
+}
 
 type RecoveryService struct {
 	deps *Deps
